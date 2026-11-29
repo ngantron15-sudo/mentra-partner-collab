@@ -216,7 +216,7 @@
       </div>
 
       <p class="footer-note">
-        Đường link này là cố định vĩnh viễn. Trình duyệt tự ghi nhớ khóa bảo mật để mở nhanh ở những lần tiếp theo.
+        Đường link này là cố định vĩnh viễn — tự động kết nối trực tiếp vào tài liệu làm việc trực tuyến.
       </p>
     </section>
   </main>
@@ -246,6 +246,7 @@
       var secondsLeft = RETRY_SECONDS;
       var isChecking = false;
       var latestLiveTunnel = "";
+      var latestAuthRequired = true;
 
       function extractKeyFromRawString(raw) {
         if (!raw) return "";
@@ -416,8 +417,13 @@
             isChecking = false;
             if (res.online && res.tunnelUrl) {
               latestLiveTunnel = res.tunnelUrl;
+              latestAuthRequired = Boolean(res.authRequired);
+              if (!latestAuthRequired) {
+                keyFormEl.className = "key-form";
+                redirectIntoPortal(res.tunnelUrl, "");
+                return;
+              }
               if (currentKey) { redirectIntoPortal(res.tunnelUrl, currentKey); return; }
-              if (!res.authRequired) { redirectIntoPortal(res.tunnelUrl, ""); return; }
               setOnlineNeedKeyState();
               return;
             }
@@ -434,6 +440,10 @@
       if (keyFormEl) {
         keyFormEl.addEventListener("submit", function (ev) {
           ev.preventDefault();
+          if (latestLiveTunnel && !latestAuthRequired) {
+            redirectIntoPortal(latestLiveTunnel, "");
+            return;
+          }
           var entered = extractKeyFromRawString(keyInputEl.value);
           if (entered) {
             currentKey = entered;
@@ -446,6 +456,10 @@
 
       if (connectBtn) {
         connectBtn.addEventListener("click", function () {
+          if (latestLiveTunnel && !latestAuthRequired) {
+            redirectIntoPortal(latestLiveTunnel, "");
+            return;
+          }
           var entered = keyInputEl ? extractKeyFromRawString(keyInputEl.value) : "";
           if (entered) {
             currentKey = entered;
