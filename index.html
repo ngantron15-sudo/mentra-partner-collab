@@ -355,10 +355,20 @@
       }
 
       function pingTunnelEndpoint(tunnelUrl) {
-        if (!tunnelUrl) return Promise.resolve(false);
+        if (!tunnelUrl) return Promise.resolve({ online: false, authRequired: true });
         return fetchWithTimeout(tunnelUrl + "/api/tunnel/ping", 3800, { mode: "cors", credentials: "omit" })
-          .then(function (resp) { return Boolean(resp && resp.status === 200); })
-          .catch(function () { return false; });
+          .then(function (resp) {
+            if (!resp || resp.status !== 200) return { online: false, authRequired: true };
+            return resp.json()
+              .then(function (data) {
+                return {
+                  online: Boolean(data && data.ok),
+                  authRequired: !(data && data.auth_required === false)
+                };
+              })
+              .catch(function () { return { online: false, authRequired: true }; });
+          })
+          .catch(function () { return { online: false, authRequired: true }; });
       }
 
       function redirectIntoPortal(tunnelUrl, key) {
@@ -366,7 +376,9 @@
         badgeEl.className = "status-label";
         badgeEl.textContent = "Đã kết nối — Đang mở tài liệu...";
         retryEl.textContent = "";
-        window.location.replace(tunnelUrl.replace(/\/+$/, "") + "/?k=" + encodeURIComponent(key));
+        var base = tunnelUrl.replace(/\/+$/, "");
+        var target = key ? (base + "/?k=" + encodeURIComponent(key)) : (base + "/");
+        window.location.replace(target);
       }
 
       function scheduleNextAttempt() {
@@ -395,14 +407,17 @@
 
         resolveTunnelPointer()
           .then(function (tunnelUrl) {
-            if (!tunnelUrl) return { online: false, tunnelUrl: "" };
-            return pingTunnelEndpoint(tunnelUrl).then(function (ok) { return { online: ok, tunnelUrl: tunnelUrl }; });
+            if (!tunnelUrl) return { online: false, authRequired: true, tunnelUrl: "" };
+            return pingTunnelEndpoint(tunnelUrl).then(function (ping) {
+              return { online: ping.online, authRequired: ping.authRequired, tunnelUrl: tunnelUrl };
+            });
           })
           .then(function (res) {
             isChecking = false;
             if (res.online && res.tunnelUrl) {
               latestLiveTunnel = res.tunnelUrl;
               if (currentKey) { redirectIntoPortal(res.tunnelUrl, currentKey); return; }
+              if (!res.authRequired) { redirectIntoPortal(res.tunnelUrl, ""); return; }
               setOnlineNeedKeyState();
               return;
             }
